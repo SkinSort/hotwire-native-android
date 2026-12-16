@@ -134,6 +134,19 @@ class NavigatorHostTest {
     }
 
     @Test
+    fun `a posted reset is dropped when its host is removed before WebView detach completes`() {
+        val activity = launch(Intent())
+        val host = activity.navigatorHost
+        var reset = false
+
+        host.navigator.reset { reset = true }
+        activity.supportFragmentManager.beginTransaction().remove(host).commitNow()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(reset).isFalse()
+    }
+
+    @Test
     fun `recreating the activity destroys the previous host's WebView`() {
         val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
         val oldWebView = controller.get().navigatorHost.navigator.session.webView

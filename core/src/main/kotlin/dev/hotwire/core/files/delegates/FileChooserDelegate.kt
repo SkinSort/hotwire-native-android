@@ -47,9 +47,10 @@ class FileChooserDelegate(val session: Session) : CoroutineScope {
 
         uploadCallback = filePathCallback
 
-        return openChooser(params).also { success ->
-            if (!success) handleCancellation()
-        }
+        // We own the callback even if there is no picker. Returning false after
+        // cancelling would ask WebView to deliver a second result (ANDROID-DB).
+        if (!openChooser(params)) handleCancellation()
+        return true
     }
 
     fun onActivityResult(result: ActivityResult) {
@@ -83,7 +84,8 @@ class FileChooserDelegate(val session: Session) : CoroutineScope {
         val destination = session.currentVisit?.callback?.visitDestination() ?: return false
 
         return try {
-            destination.activityResultLauncher(HOTWIRE_REQUEST_CODE_FILES)?.launch(intent)
+            val launcher = destination.activityResultLauncher(HOTWIRE_REQUEST_CODE_FILES) ?: return false
+            launcher.launch(intent)
             true
         } catch (e: Exception) {
             logError("startIntentError", e)
@@ -104,23 +106,26 @@ class FileChooserDelegate(val session: Session) : CoroutineScope {
     }
 
     internal fun sendResult(results: Array<Uri>?) {
+        val callback = uploadCallback ?: return
+        uploadCallback = null
+
         // The WebView may have navigated while the picker was open.
         val pageLocation = session.webView.url
 
         if (results != null && !isTrustedForNativeAccess(pageLocation)) {
             logWarning("fileChooserResultBlockedForUntrustedOrigin", listOf("location" to pageLocation.orEmpty()))
-            uploadCallback?.onReceiveValue(null)
+            callback.onReceiveValue(null)
         } else {
-            uploadCallback?.onReceiveValue(results)
+            callback.onReceiveValue(results)
         }
-        uploadCallback = null
     }
 
     private fun handleCancellation() {
         // Important to send a null value to the upload callback, otherwise the webview
         // gets into a state where it doesn't allow the file chooser to open again.
-        uploadCallback?.onReceiveValue(null)
+        val callback = uploadCallback ?: return
         uploadCallback = null
+        callback.onReceiveValue(null)
     }
 
     private fun FileChooserParams.title(): String {
