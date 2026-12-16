@@ -85,6 +85,18 @@ class FileChooserDelegateTest : BaseRepositoryTest() {
     }
 
     @Test
+    fun `a missing visit cancels once without asking WebView to handle the request again`() {
+        whenever(webView.url).thenReturn("https://37signals.com/page")
+        val callback = mock<ValueCallback<Array<Uri>>>()
+
+        val handled = session.fileChooserDelegate.onShowFileChooser(callback, params())
+        session.fileChooserDelegate.onActivityResult(ActivityResult(Activity.RESULT_CANCELED, null))
+
+        assertThat(handled).isTrue()
+        verify(callback).onReceiveValue(null)
+    }
+
+    @Test
     fun `a second request answers the first before replacing it`() {
         whenever(webView.url).thenReturn("https://37signals.com/page")
         wireDestinationWithLauncher()

@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import androidx.annotation.IdRes
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -302,7 +303,11 @@ class Navigator(
      * neither dropped nor spun on by the pop loops, which previously caused ANRs.
      */
     private fun runWhenFragmentStateNotSaved(block: () -> Unit) {
-        if (!host.isAdded || !host.childFragmentManager.isStateSaved) {
+        // prepareNavigation can post the WebView detach. Its host may have
+        // been removed by the time we get here (ANDROID-DV).
+        if (!host.isAdded || host.isRemoving || host.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+
+        if (!host.childFragmentManager.isStateSaved) {
             block()
             return
         }
@@ -311,7 +316,7 @@ class Navigator(
         host.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 owner.lifecycle.removeObserver(this)
-                block()
+                if (host.isAdded && !host.isRemoving) block()
             }
         })
     }

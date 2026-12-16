@@ -365,11 +365,15 @@ internal class HotwireWebFragmentDelegate(
 
         // The attachment is posted, so the destination may have been removed
         // by the time it runs. Don't attach the shared WebView to it then.
-        view.attachWebView(webView, canAttach = { navDestination.isActive }) { attachedToNewDestination ->
+        val attachingWebView = webView
+        fun stillActive() = navDestination.isActive && hotwireView === view && webView === attachingWebView
+
+        view.attachWebView(attachingWebView, canAttach = ::stillActive) { attachedToNewDestination ->
             onReady(attachedToNewDestination)
 
-            if (attachedToNewDestination) {
-                callback.onWebViewAttached(webView)
+            // Starting the visit can itself navigate away or dismiss the sheet.
+            if (attachedToNewDestination && stillActive()) {
+                callback.onWebViewAttached(attachingWebView)
             }
         }
     }
