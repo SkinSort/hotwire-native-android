@@ -52,6 +52,7 @@ import dev.hotwire.core.turbo.webview.WebViewVersionCompatibility
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import java.util.Date
+import java.util.concurrent.atomic.AtomicBoolean
 
 // This needs to match whatever is set in turbo.js
 private const val turboSessionChannelName = "TurboSessionChannel"
@@ -70,6 +71,10 @@ class Session(
     private val activity: AppCompatActivity,
     val webView: HotwireWebView
 ) {
+    private companion object {
+        val cacheCleanupStarted = AtomicBoolean()
+    }
+
     internal var coldBootVisitIdentifier = ""
     internal var previousOverrideUrlTime = 0L
     internal var isColdBooting = false
@@ -122,7 +127,11 @@ class Session(
     init {
         initializeWebView()
         HotwireHttpClient.enableCachingWith(context)
-        fileChooserDelegate.deleteCachedFiles()
+        // All sessions share the same directory. Opening a tab or sheet later must
+        // not delete a file another session is still using.
+        if (cacheCleanupStarted.compareAndSet(false, true)) {
+            fileChooserDelegate.deleteCachedFiles()
+        }
     }
 
     // Public

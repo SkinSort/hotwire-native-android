@@ -188,10 +188,7 @@ class HotwireActivityDelegate(val activity: HotwireActivity) {
     fun resetSessions() {
         navigatorHosts.values
             .filter { it.isGraphInitialized }
-            .forEach {
-                it.navigator.session.reset()
-                it.navigator.modalSession.reset()
-            }
+            .forEach { it.navigator.resetSessions() }
     }
 
     /**

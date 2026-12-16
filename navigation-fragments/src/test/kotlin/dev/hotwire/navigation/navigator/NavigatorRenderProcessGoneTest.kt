@@ -86,6 +86,21 @@ class NavigatorRenderProcessGoneTest {
     }
 
     @Test
+    fun `two loaded pages allocate only one extra WebView on first modal use`() {
+        assertThat(webViewsCreated).isEqualTo(2)
+        controller.get().delegate.resetSessions()
+        navigator.replaceSessionIfRenderProcessGone(forModalContext = true)
+        assertThat(webViewsCreated).isEqualTo(2)
+
+        val modal = navigator.modalSession
+        assertThat(navigator.modalSession).isSameAs(modal)
+        assertThat(webViewsCreated).isEqualTo(3)
+        controller.pause().stop().destroy()
+        assertThat(shadowOf(modal.webView).wasDestroyCalled()).isTrue()
+        assertThat(webViewsCreated).isEqualTo(3)
+    }
+
+    @Test
     fun `recovers the current destination in place`() {
         val destination = navigator.currentDestination
 
