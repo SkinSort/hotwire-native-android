@@ -66,40 +66,54 @@ class Navigator(
     val previousLocation: String?
         get() = navController.previousBackStackEntry?.location
 
+    // A held or unvisited tab needs neither WebView. Lifecycle operations must only
+    // touch sessions already created by a destination.
+    private var page: Session? = null
+    private var modal: Session? = null
+
+    /** Check the page renderer without starting an unused tab. */
+    val isRenderProcessGone: Boolean
+        get() = page?.isRenderProcessGone == true
+
     /**
      * The [Session] instance that is shared with all destinations that are
      * hosted inside this [NavigatorHost]. It's replaced with a new instance
      * when its WebView's render process is gone, so don't keep a reference to
      * it or its WebView.
      */
-    var session = createSession(forModalContext = false)
-        private set
+    val session: Session
+        get() = page ?: createSession(forModalContext = false).also { page = it }
 
     /**
      * The session shared by modal destinations. Its separate WebView allows
      * the default session to retain its page while a modal is visible.
      */
-    var modalSession = createSession(forModalContext = true)
-        private set
+    val modalSession: Session
+        get() = modal ?: createSession(forModalContext = true).also { modal = it }
 
     internal fun replaceSessionIfRenderProcessGone(forModalContext: Boolean) {
-        val previousSession = if (forModalContext) modalSession else session
+        val previousSession = (if (forModalContext) modal else page) ?: return
         if (!previousSession.isRenderProcessGone) return
 
         logEvent("replaceSessionIfRenderProcessGone", "modal" to forModalContext)
         val newSession = createSession(forModalContext)
         if (forModalContext) {
-            modalSession = newSession
+            modal = newSession
         } else {
-            session = newSession
+            page = newSession
         }
         previousSession.destroyWebView()
     }
 
+    internal fun resetSessions() {
+        page?.reset()
+        modal?.reset()
+    }
+
     /** Called when the host is destroyed and neither session can be reused. */
     internal fun destroySession() {
-        session.destroyWebView()
-        modalSession.destroyWebView()
+        page?.destroyWebView()
+        modal?.destroyWebView()
     }
 
     private fun Session.destroyWebView() {
@@ -254,13 +268,12 @@ class Navigator(
     fun reset(onReset: () -> Unit = {}) {
         navigateWhenReady {
             clearAll {
-                session.reset()
-                modalSession.reset()
+                resetSessions()
 
                 // Detach WebViews from any previous view hierarchy so they can
                 // be attached after the navigation graph is rebuilt.
-                (session.webView.parent as? ViewGroup)?.removeView(session.webView)
-                (modalSession.webView.parent as? ViewGroup)?.removeView(modalSession.webView)
+                page?.webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                modal?.webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
 
                 host.resetControllerGraph()
 

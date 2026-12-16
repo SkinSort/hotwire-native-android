@@ -3,6 +3,7 @@ package dev.hotwire.navigation.activities
 import android.os.Bundle
 import android.os.Looper.getMainLooper
 import android.widget.FrameLayout
+import dev.hotwire.core.config.Hotwire
 import dev.hotwire.navigation.navigator.NavigatorConfiguration
 import dev.hotwire.navigation.navigator.NavigatorHost
 import org.assertj.core.api.Assertions.assertThat
@@ -18,6 +19,27 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(RobolectricTestRunner::class)
 class HotwireActivityDelegateRealHostTest {
+
+    @Test
+    fun `held host needs no WebView even during reset and destruction`() {
+        val factory = Hotwire.config.makeCustomWebView
+        var created = 0
+        Hotwire.config.makeCustomWebView = {
+            created++
+            factory(it)
+        }
+        try {
+            val controller = Robolectric.buildActivity(TestActivity::class.java).setup()
+            shadowOf(getMainLooper()).idle()
+            val host = requireNotNull(controller.get().delegate.findNavigatorHost(HOST_ID))
+            assertThat(host.navigator.isRenderProcessGone).isFalse()
+            controller.get().delegate.resetSessions()
+            controller.pause().stop().destroy()
+            assertThat(created).isZero()
+        } finally {
+            Hotwire.config.makeCustomWebView = factory
+        }
+    }
 
     @Test
     fun `held host is not ready until start locations are released`() {

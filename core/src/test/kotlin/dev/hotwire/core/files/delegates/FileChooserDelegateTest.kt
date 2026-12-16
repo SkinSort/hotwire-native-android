@@ -206,6 +206,14 @@ class FileChooserDelegateTest : BaseRepositoryTest() {
     }
 
     @Test
+    fun creatingAnotherSessionPreservesAnActiveUpload() {
+        val file = File(HotwireFileProvider.directory(context), "active.txt")
+        file.writeText("upload")
+        Session("modal", activity, mock())
+        assertThat(file.exists()).isTrue()
+    }
+
+    @Test
     fun fileProviderDirectoryIsCleared() {
         val dir = HotwireFileProvider.directory(context)
 
